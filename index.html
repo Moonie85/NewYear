@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Волшебство 2027 года — МАДОУ «Детский сад №17»</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comfortaa:wght@400;600;700&family=Marck+Script&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="bg-container"></div>
+    <div class="bg-overlay"></div>
+    <canvas id="snow-canvas"></canvas>
+
+    <main class="main-screen">
+        <div class="interactive-zone">
+            <div class="category-switcher">
+                <button class="cat-btn active" data-cat="kids" onclick="setCategory('kids')">🧸 Для детей</button>
+                <button class="cat-btn" data-cat="adults" onclick="setCategory('adults')">✨ Для взрослых</button>
+            </div>
+
+            <h1 class="main-title">Волшебство 2027 года</h1>
+            <p class="subtitle">Новогодние предсказания от Деда Мороза и Снегурочки</p>
+
+            <button class="magic-btn" onclick="openPrediction()">🎁 Открыть предсказание</button>
+
+            <div class="copyright">
+                © 2026 МАДОУ «Детский сад №17» <br> г. Петропавловск-Камчатский
+            </div>
+        </div>
+    </main>
+
+    <div class="modal-backdrop" id="modal" onclick="closeOnBackdrop(event)">
+        <div class="modal-wrapper">
+            <div class="scroll-card" id="capture-card">
+                <div class="card-top-zone">
+                    <div class="card-badge" id="card-badge" style="margin-top: 14px;">Для детей </div>
+                    <h2 class="card-title" id="card-title" style="margin-top: 14px;">Твое новогоднее чудо</h2>
+                </div>
+
+                <div class="card-center-zone">
+                    <p class="prediction-text" id="prediction-text"></p>
+                    <div class="task-box" id="task-box">
+                        <div class="task-label" id="task-label">✨ Уютное задание для активации:</div>
+                        <div class="task-text" id="task-text"></div>
+                    </div>
+                </div>
+
+                <div class="card-footer" id="card-footer" style="margin-bottom: 14px;">
+                    МАДОУ «Детский сад №17»<br>
+                    г. Петропавловск-Камчатский
+                </div>
+            </div>
+
+            <div class="modal-actions">
+                <button class="action-btn btn-save" onclick="saveAsPng()">💾 Сохранить картинку</button>
+                <button class="action-btn btn-close" onclick="closeModal()">✕ Закрыть</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast">Открытка сохранена!</div>
+
+    <script>
+        const SCROLL_BG_SRC = 'scroll.jpg';
+
+        const preloadedScrollImg = new Image();
+        preloadedScrollImg.src = SCROLL_BG_SRC;
+
+        let currentCategory = 'kids';
+        let audioCtx = null;
+
+        function playMagicSound() {
+            try {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContextClass) return;
+                if (!audioCtx) {
+                    audioCtx = new AudioContextClass();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+
+                const now = audioCtx.currentTime;
+                const notes = [523.25, 659.25, 783.99, 987.77, 1174.66, 1318.51, 1567.98];
+
+                notes.forEach((freq, idx) => {
+                    const start = now + idx * 0.065;
+                    const duration = 1.1 - idx * 0.05;
+
+                    const osc = audioCtx.createOscillator();
+                    const shimmer = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    const shimmerGain = audioCtx.createGain();
+
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, start);
+
+                    shimmer.type = 'triangle';
+                    shimmer.frequency.setValueAtTime(freq * 2, start);
+
+                    gain.gain.setValueAtTime(0.0001, start);
+                    gain.gain.exponentialRampToValueAtTime(0.11, start + 0.03);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+                    shimmerGain.gain.setValueAtTime(0.0001, start);
+                    shimmerGain.gain.exponentialRampToValueAtTime(0.035, start + 0.02);
+                    shimmerGain.gain.exponentialRampToValueAtTime(0.0001, start + duration * 0.7);
+
+                    osc.connect(gain);
+                    shimmer.connect(shimmerGain);
+                    shimmerGain.connect(gain);
+                    gain.connect(audioCtx.destination);
+
+                    osc.start(start);
+                    shimmer.start(start);
+                    osc.stop(start + duration);
+                    shimmer.stop(start + duration);
+                });
+            } catch (e) {}
+        }
+
+        const kidsPredictions = [
+            {
+                text: "В 2027 году ты научишься чему-то очень интересному и удивишь всех вокруг!",
+                task: "Крепко обними маму и папу и скажи им самые тёплые слова."
+            },
+            {
+                text: "Тебя ждёт целый сундук весёлых игр, верных друзей и звонкого смеха!",
+                task: "Улыбнись так широко, чтобы загорелись огоньки на ёлке!"
+            },
+            {
+                text: "В новом году сбудется твоя самая заветная мечта, загаданная под бой курантов!",
+                task: "Покружись вокруг себя как лёгкая снежинка три раза."
+            },
+            {
+                text: "Ты станешь настоящим супергероем доброты и поможешь многим друзьям!",
+                task: "Поделись с кем-нибудь вкусняшкой или добрым комплиментом."
+            },
+            {
+                text: "В 2027 году тебя ждут увлекательные путешествия и удивительные открытия!",
+                task: "Изобрази, как крадётся хитрый лисёнок по пушистому снегу."
+            },
+            {
+                text: "Твои рисунки и поделки в новом году будут самыми яркими и волшебными!",
+                task: "Нарисуй в воздухе пальчиком большую новогоднюю звезду."
+            },
+            {
+                text: "Дедушка Мороз шепнул, что в 2027 году ты вырастешь большим и очень смелым!",
+                task: "Встань на носочки и потянись ручками к самому потолку."
+            },
+            {
+                text: "Каждый день нового года будет приносить тебе маленькое сказочное чудо!",
+                task: "Расскажи свой любимый новогодний стишок или спой строчку песенки."
+            },
+            {
+                text: "В 2027 году ты найдёшь нового лучшего друга, с которым никогда не скучно!",
+                task: "Помаши рукой всем, кто сейчас находится рядом с тобой."
+            },
+            {
+                text: "Тебя ждёт год сладких мандаринов, весёлых праздников и добрых сказок!",
+                task: "Погладь себя по животику и скажи: «Я готов к чудесам!»"
+            },
+            {
+                text: "В новом году ты откроешь в себе настоящий талант — музыкальный или спортивный!",
+                task: "Попрыгай как весёлый зайчик пять раз подряд."
+            },
+            {
+                text: "Снегурочка предсказала, что в 2027 году у тебя будет море поводов для радости!",
+                task: "Подари воздушный поцелуй Дедушке Морозу и Снегурочке."
+            },
+            {
+                text: "В 2027 году любая сложная задачка будет решаться легко, как по взмаху волшебной палочки!",
+                task: "Хлопни в ладоши три раза и загадай хорошее настроение."
+            },
+            {
+                text: "Ты станешь самым быстрым, ловким и любознательным исследователем мира!",
+                task: "Пошагай на месте высоко поднимая коленки, как храбрый оленёнок."
+            },
+            {
+                text: "В новом году тебя ждут тёплые семейные вечера и самые интересные книжки!",
+                task: "Прижми ладошки к сердцу и загадай желание для своей семьи."
+            },
+            {
+                text: "В 2027 году твоя улыбка будет работать как солнышко и согревать всех вокруг!",
+                task: "Сделай самую смешную и добрую рожицу для фото."
+            },
+            {
+                text: "Тебя ждёт невероятное приключение, которое запомнится на весь год!",
+                task: "Посмотри в окно и найди самую красивую снежинку или фонарик."
+            },
+            {
+                text: "В новом году ты научишься мастерить настоящие шедевры своими руками!",
+                task: "Сложи из ладошек сердечко и покажи его близким."
+            },
+            {
+                text: "Звёзды говорят, что в 2027 году удача будет ходить за тобой по пятам!",
+                task: "Тихонько прошепчи своё желание в кулачок и отпусти его вверх."
+            },
+            {
+                text: "В 2027 году тебя ждёт много-много сюрпризов и самых долгожданных подарков!",
+                task: "Скажи громко и радостно: «С Новым 2027 годом!»"
+            }
+        ];
+
+        const adultsPredictions = [
+            {
+                text: "В 2027 году твоя самая смелая мечта наконец-то найдет дорогу к твоей двери — просто не забудь открыть!",
+                task: "Прямо сейчас улыбнись так, словно эта мечта уже сбылась."
+            },
+            {
+                text: "Этот год принесет тебе знакомство с человеком, который станет для тебя настоящей опорой и источником вдохновения.",
+                task: "Скажи добрый комплимент человеку, который сейчас рядом с тобой."
+            },
+            {
+                text: "Все усилия, которые ты вложил раньше, в этом году дадут щедрые плоды. Готовься принимать заслуженные награды!",
+                task: "Потри ладони друг о друга и мысленно поблагодари себя за труд."
+            },
+            {
+                text: "Тебя ждет путешествие в место, где ты еще никогда не был, но почувствуешь себя как дома.",
+                task: "Закрой глаза на 5 секунд и представь шум океана или снежные вершины Камчатки."
+            },
+            {
+                text: "В 2027 году поводов для искреннего смеха и теплых объятий будет в два раза больше, чем в прошлом.",
+                task: "Крепко обними того, кто находится рядом, или отправь тёплое сообщение близкому."
+            },
+            {
+                text: "Финансовая удача улыбнется тебе в самый неожиданный момент — смело планируй крупные покупки.",
+                task: "Постучи три раза по дереву или по своему кошельку на удачу."
+            },
+            {
+                text: "Ты откроешь в себе новый талант, который принесет не только удовольствие, но и приятный доход.",
+                task: "Потянись вверх, расправь плечи и скажи про себя: «Я умею больше, чем думаю!»"
+            },
+            {
+                text: "Этот год научит тебя легко отпускать лишнее и радоваться каждому моменту здесь и сейчас.",
+                task: "Сделай глубокий вдох и с выдохом отпусти все накопившиеся заботы."
+            },
+            {
+                text: "В твоем доме всегда будет царить уют, аромат мандаринов и атмосфера абсолютного счастья.",
+                task: "Съешь дольку мандарина или выпей глоток любимого напитка за домашний уют."
+            },
+            {
+                text: "Звезды говорят: в 2027 году любая твоя идея получит поддержку Вселенной. Действуй смело!",
+                task: "Загадай одну смелую идею прямо сейчас и уверенно кивни головой."
+            },
+            {
+                text: "В 2027 году ты наконец-то выспишься! Но это не точно — возможно, просто купишь кофемашину помощнее.",
+                task: "Сладко потянись и зевни с чувством выполненного долга."
+            },
+            {
+                text: "Твой кошелек в новом году поправится, а вот ты — нет, даже после всех новогодних салатов!",
+                task: "Погладь себя по животу по часовой стрелке три раза — для активации метаболизма."
+            },
+            {
+                text: "Тебя ждет невероятный карьерный рост: с дивана до холодильника и обратно с рекордно высокой скоростью.",
+                task: "Сделай три бодрых шага на месте, разминаясь перед праздничным застольем."
+            },
+            {
+                text: "В 2027 году ты станешь настолько неотразимым, что даже будильник по утрам будет стесняться тебя будить.",
+                task: "Посмотри в зеркало или фронтальную камеру и подмигни себе."
+            },
+            {
+                text: "Все твои «начну с понедельника» в этом году объединятся и устроят тебе грандиозный успех уже в феврале.",
+                task: "Хлопни в ладоши один раз, чтобы дать официальный старт великим делам."
+            },
+            {
+                text: "Осторожно: в новом году тебя накроет волна внезапного богатства. Придется срочно придумывать, куда потратить миллионы!",
+                task: "Назови вслух или про себя первую вещь, которую купишь с неожиданной премии."
+            },
+            {
+                text: "Твоя суперспособность в 2027 году — находить вкусняшки там, где их, казалось бы, уже давно съели.",
+                task: "Оглянись по сторонам и найди самую аппетитную вещь в радиусе трёх метров."
+            },
+            {
+                text: "В этом году ты так часто будешь ездить в отпуск, что чемодан попросит себе отдельный загранпаспорт.",
+                task: "Помаши рукой так, словно уже садишься на борт самолёта к морю."
+            },
+            {
+                text: "Все проблемы в 2027 году будут решаться одним твоим грозным взглядом (или шоколадкой).",
+                task: "Изобрази самый загадочный и неотразимый взгляд на 3 секунды."
+            },
+            {
+                text: "Звезды предсказывают: в новом году ты ни разу не наступишь на детальку от конструктора и не ударишься мизинцем об угол!",
+                task: "Пошевели пальцами ног и мысленно поблагодари мебель за бережное отношение."
+            },
+            {
+                text: "Обрати внимание на случайную фразу, услышанную в первую неделю января — в ней скрыта подсказка на весь год.",
+                task: "Прислушайся к звукам вокруг прямо сейчас и запомни первую услышанную фразу."
+            },
+            {
+                text: "Закрытая дверь, в которую ты стучал раньше, откроется сама, но за ней окажется нечто гораздо лучшее, чем ты ожидал.",
+                task: "Сделай символическое движение рукой, словно открываешь дверь в новый год."
+            },
+            {
+                text: "В 2027 году тебя ждет встреча из прошлого, которая расставит все точки над «i» и подарит легкость.",
+                task: "Улыбнись своему самому тёплому воспоминанию за уходящий год."
+            },
+            {
+                text: "Число 7 станет твоим тайным талисманом в этом году — следи за знаками, которые оно тебе подает.",
+                task: "Загадай желание и сосчитай про себя от 1 до 7."
+            },
+            {
+                text: "Неожиданное письмо или сообщение весной изменит твои планы на лето самым волшебным образом.",
+                task: "Постучи пальцами по столу, словно набираешь ответ на самую радостную новость."
+            },
+            {
+                text: "То, что сейчас кажется тебе обычной случайностью, к концу 2027 года сложится в идеальный пазл судьбы.",
+                task: "Соедини ладони в замок, закрепляя удачу на весь 2027 год."
+            },
+            {
+                text: "В этом году ты найдешь вещь, которую считал потерянной, а вместе с ней вернется и старая добрая удача.",
+                task: "Проверь карманы — вдруг там уже завалялась счастливая монетка или конфета!"
+            },
+            {
+                text: "Доверься своей интуиции в мае: она приведет тебя туда, где исполняются тайные желания.",
+                task: "Положи руку на сердце и произнеси про себя: «Я доверяю себе»."
+            },
+            {
+                text: "Один маленький шаг в сторону от привычного маршрута подарит тебе приключение, о котором ты будешь рассказывать внукам.",
+                task: "Сделай шаг влево или вправо прямо сейчас — навстречу приключениям!"
+            },
+            {
+                text: "В 2027 году у тебя появится тайный доброжелатель, чьи подарки судьбы ты будешь замечать на каждом шагу.",
+                task: "Сохрани эту открытку на телефон как личный магнит для приятных сюрпризов!"
+            }
+        ];
+
+        function setCategory(cat) {
+            currentCategory = cat;
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.cat === cat);
+            });
+        }
+
+        function openPrediction() {
+            playMagicSound();
+
+            const list = currentCategory === 'kids' ? kidsPredictions : adultsPredictions;
+            const item = list[Math.floor(Math.random() * list.length)];
+
+            document.getElementById('card-badge').textContent =
+                currentCategory === 'kids' ? 'Для детей' : 'Для взрослых';
+
+            document.getElementById('card-title').textContent =
+                currentCategory === 'kids' ? 'Твое новогоднее чудо' : 'Предсказание на 2027г.';
+
+            document.getElementById('task-label').textContent =
+                currentCategory === 'kids' ? '✨ Уютное задание для активации:' : '✨ Личное задание для активации:';
+
+            document.getElementById('prediction-text').textContent = item.text;
+            document.getElementById('task-text').textContent = item.task;
+
+            document.getElementById('modal').classList.add('open');
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.remove('open');
+        }
+
+        function closeOnBackdrop(e) {
+            if (e.target.id === 'modal') closeModal();
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.style.display = 'block';
+            setTimeout(() => { toast.style.display = 'none'; }, 2800);
+        }
+
+        function triggerDownload(canvas) {
+            const filename = `predskazanie-2027-${currentCategory}.png`;
+            if (canvas.toBlob) {
+                canvas.toBlob(function(blob) {
+                    if (!blob) return;
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.style.display = 'none';
+                    link.href = url;
+                    link.download = filename;
+                    document.body.appendChild(link);
+                    link.click();
+                    setTimeout(() => {
+                        document.body.removeChild(link);
+                        URL.revokeObjectURL(url);
+                    }, 200);
+                    showToast('Открытка сохранена!');
+                }, 'image/png');
+            } else {
+                const link = document.createElement('a');
+                link.href = canvas.toDataURL('image/png');
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                showToast('Открытка сохранена!');
+            }
+        }
+
+        function drawDomTextWrapped(ctx, el, cardRect, scale) {
+            const style = window.getComputedStyle(el);
+            const rect = el.getBoundingClientRect();
+
+            const fontStyle = style.fontStyle || 'normal';
+            const fontWeight = style.fontWeight || 'normal';
+            const fontSize = parseFloat(style.fontSize) * scale;
+            const fontFamily = style.fontFamily;
+            const lineHeight = (parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.25) * scale;
+
+            ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px ${fontFamily}`;
+            ctx.fillStyle = style.color;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+
+            const padL = parseFloat(style.paddingLeft) || 0;
+            const padR = parseFloat(style.paddingRight) || 0;
+            const padT = parseFloat(style.paddingTop) || 0;
+
+            const centerX = ((rect.left - cardRect.left) + rect.width / 2) * scale;
+            const startY = ((rect.top - cardRect.top) + padT) * scale;
+            const maxW = (rect.width - padL - padR) * scale;
+
+            let text = el.textContent.trim();
+            if (style.textTransform === 'uppercase') {
+                text = text.toUpperCase();
+            }
+
+            if (style.whiteSpace === 'nowrap') {
+                const offsetFix = (lineHeight - fontSize) / 2;
+                ctx.fillText(text, centerX, startY + offsetFix);
+                return;
+            }
+
+            const words = text.split(/\s+/);
+            const lines = [];
+            let line = '';
+            for (let i = 0; i < words.length; i++) {
+                const test = line ? line + ' ' + words[i] : words[i];
+                if (ctx.measureText(test).width > maxW + 2 && i > 0) {
+                    lines.push(line);
+                    line = words[i];
+                } else {
+                    line = test;
+                }
+            }
+            if (line) lines.push(line);
+
+            const offsetFix = (lineHeight - fontSize) / 2;
+            lines.forEach((l, idx) => {
+                ctx.fillText(l, centerX, startY + idx * lineHeight + offsetFix);
+            });
+        }
+
+        function drawDomBox(ctx, el, cardRect, scale, isDashed) {
+            const style = window.getComputedStyle(el);
+            const rect = el.getBoundingClientRect();
+            const x = (rect.left - cardRect.left) * scale;
+            const y = (rect.top - cardRect.top) * scale;
+            const w = rect.width * scale;
+            const h = rect.height * scale;
+            const r = (parseFloat(style.borderTopLeftRadius) || 0) * scale;
+
+            ctx.save();
+            ctx.beginPath();
+            if (ctx.roundRect) {
+                ctx.roundRect(x, y, w, h, r);
+            } else {
+                ctx.rect(x, y, w, h);
+            }
+            ctx.fillStyle = style.backgroundColor;
+            ctx.fill();
+
+            if (isDashed) {
+                const bw = (parseFloat(style.borderTopWidth) || 1.5) * scale;
+                ctx.strokeStyle = style.borderTopColor;
+                ctx.lineWidth = bw;
+                ctx.setLineDash([6 * scale, 4 * scale]);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        async function saveAsPng() {
+            if (document.fonts && document.fonts.ready) {
+                await document.fonts.ready;
+            }
+
+            const card = document.getElementById('capture-card');
+            const cardRect = card.getBoundingClientRect();
+
+            const targetSize = 1360;
+            const scale = targetSize / cardRect.width;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = targetSize;
+            canvas.height = targetSize;
+            const ctx = canvas.getContext('2d');
+
+            const drawAll = (img) => {
+                ctx.drawImage(img, 0, 0, targetSize, targetSize);
+
+                const badgeEl = document.getElementById('card-badge');
+                const titleEl = document.getElementById('card-title');
+                const predEl = document.getElementById('prediction-text');
+                const taskBoxEl = document.getElementById('task-box');
+                const taskLabelEl = document.getElementById('task-label');
+                const taskTextEl = document.getElementById('task-text');
+                const footerEl = document.getElementById('card-footer');
+
+                drawDomBox(ctx, badgeEl, cardRect, scale, false);
+                drawDomTextWrapped(ctx, badgeEl, cardRect, scale);
+
+                drawDomTextWrapped(ctx, titleEl, cardRect, scale);
+                drawDomTextWrapped(ctx, predEl, cardRect, scale);
+
+                drawDomBox(ctx, taskBoxEl, cardRect, scale, true);
+                drawDomTextWrapped(ctx, taskLabelEl, cardRect, scale);
+                drawDomTextWrapped(ctx, taskTextEl, cardRect, scale);
+
+                const fStyle = window.getComputedStyle(footerEl);
+                const fFontSize = parseFloat(fStyle.fontSize) * scale;
+                const fLineHeight = (parseFloat(fStyle.lineHeight) || parseFloat(fStyle.fontSize) * 1.25) * scale;
+                const fRect = footerEl.getBoundingClientRect();
+                const fCenterX = ((fRect.left - cardRect.left) + fRect.width / 2) * scale;
+                const fStartY = (fRect.top - cardRect.top) * scale;
+
+                ctx.font = `${fStyle.fontWeight} ${fFontSize}px ${fStyle.fontFamily}`;
+                ctx.fillStyle = fStyle.color;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                const fLines = footerEl.innerText.split('\n');
+                fLines.forEach((line, idx) => {
+                    ctx.fillText(line.trim(), fCenterX, fStartY + idx * fLineHeight);
+                });
+
+                triggerDownload(canvas);
+            };
+
+            if (preloadedScrollImg.complete && preloadedScrollImg.naturalWidth > 0) {
+                drawAll(preloadedScrollImg);
+            } else {
+                const img = new Image();
+                img.onload = () => drawAll(img);
+                img.onerror = () => showToast('Не найден файл scroll.jpg');
+                img.src = SCROLL_BG_SRC;
+            }
+        }
+
+        const canvas = document.getElementById('snow-canvas');
+        const ctx = canvas.getContext('2d');
+        let width, height, flakes = [];
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+
+        function initSnow() {
+            resize();
+            flakes = Array.from({ length: 75 }, (_, idx) => {
+                const isCrystal = idx % 2 === 0;
+                return {
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    r: isCrystal ? (Math.random() * 6 + 6) : (Math.random() * 2.5 + 1.2),
+                    d: Math.random() * 0.9 + 0.45,
+                    a: Math.random() * Math.PI * 2,
+                    rot: Math.random() * Math.PI * 2,
+                    rotSpeed: (Math.random() - 0.5) * 0.025,
+                    alpha: Math.random() * 0.45 + 0.45,
+                    isCrystal: isCrystal
+                };
+            });
+        }
+
+        function drawCrystalSnowflake(ctx, x, y, radius, rotation, alpha) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(rotation);
+            ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+            ctx.lineWidth = Math.max(1.1, radius * 0.13);
+            ctx.lineCap = 'round';
+
+            for (let i = 0; i < 6; i++) {
+                ctx.rotate(Math.PI / 3);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(0, -radius);
+                ctx.moveTo(0, -radius * 0.52);
+                ctx.lineTo(-radius * 0.28, -radius * 0.76);
+                ctx.moveTo(0, -radius * 0.52);
+                ctx.lineTo(radius * 0.28, -radius * 0.76);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawSnow() {
+            ctx.clearRect(0, 0, width, height);
+
+            for (let f of flakes) {
+                if (f.isCrystal) {
+                    drawCrystalSnowflake(ctx, f.x, f.y, f.r, f.rot, f.alpha);
+                } else {
+                    ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                f.y += f.d;
+                f.a += 0.014;
+                f.x += Math.sin(f.a) * 0.65;
+                f.rot += f.rotSpeed;
+
+                if (f.y > height + 15) {
+                    f.y = -15;
+                    f.x = Math.random() * width;
+                }
+            }
+            requestAnimationFrame(drawSnow);
+        }
+
+        window.addEventListener('resize', resize);
+        initSnow();
+        drawSnow();
+    </script>
+</body>
+</html>
